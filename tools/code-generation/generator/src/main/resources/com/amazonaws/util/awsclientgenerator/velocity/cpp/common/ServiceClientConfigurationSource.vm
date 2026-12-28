@@ -30,6 +30,9 @@
 \#include <aws/core/Globals.h>
 \#include <aws/core/client/RetryStrategy.h>
 #end
+#if($serviceNamespace == "S3" || $serviceNamespace == "S3Crt")
+\#include <aws/${metadata.projectName}/${metadata.classNamePrefix}ErrorInBodyInterceptor.h>
+#end
 
 namespace ${rootNamespace}
 {
@@ -267,6 +270,9 @@ Aws::Vector<std::shared_ptr<smithy::interceptor::Interceptor>> ${metadata.classN
     interceptors.push_back(Aws::MakeShared<smithy::client::features::UserAgentFeatureInterceptor>(TAG,
         Aws::Set<Aws::Client::UserAgentFeature>{*accountIdEndpointModeFeature}));
   }
+#end
+#if($serviceNamespace == "S3" || $serviceNamespace == "S3Crt")
+  interceptors.push_back(Aws::MakeShared<${metadata.classNamePrefix}ErrorInBodyInterceptor>(TAG));
 #end
 #if(!$options.contains("requestCompressionConfig") && !$options.contains("disableExpectHeader"))
   (void)(request);

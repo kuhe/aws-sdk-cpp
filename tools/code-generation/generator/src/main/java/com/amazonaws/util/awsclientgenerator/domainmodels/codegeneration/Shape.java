@@ -61,7 +61,6 @@ public class Shape {
     private boolean sensitive;
     private boolean hasPreSignedUrl;
     private boolean document;
-    private boolean hasEmbeddedErrors = false;
     private boolean overrideStreaming = false;
     private boolean requestCompressionRequired=false;
     private boolean requestCompressionRequiredGzip=false;
@@ -105,14 +104,6 @@ public class Shape {
 
     public boolean isDocument() {
         return "structure".equals(type.toLowerCase()) && document;
-    }
-
-    public boolean hasEmbeddedErrors() {
-        return this.hasEmbeddedErrors;
-    }
-
-    public void setEmbeddedErrors(boolean hasEmbeddedErrors) {
-        this.hasEmbeddedErrors = hasEmbeddedErrors;
     }
 
     public boolean isPrimitive() {

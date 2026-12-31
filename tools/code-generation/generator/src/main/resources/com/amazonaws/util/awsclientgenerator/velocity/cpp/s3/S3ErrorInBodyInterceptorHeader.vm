@@ -1,0 +1,34 @@
+#parse("com/amazonaws/util/awsclientgenerator/velocity/cfamily/Attribution.vm")
+
+#set($metadata = $serviceModel.metadata)
+#set($rootNamespace = $serviceModel.namespace)
+#set($serviceNamespace = $metadata.namespace)
+#if($rootNamespace == "Aws")
+#set($marshallerNamespace = "Client")
+#else
+#set($marshallerNamespace = $metadata.namespace)
+#end
+#pragma once
+
+\#include <aws/${metadata.projectName}/${metadata.classNamePrefix}_EXPORTS.h>
+\#include <aws/${metadata.projectName}/${metadata.classNamePrefix}ErrorMarshaller.h>
+\#include <smithy/interceptor/Interceptor.h>
+
+namespace ${rootNamespace}
+{
+namespace ${serviceNamespace}
+{
+
+#set($className = "${metadata.classNamePrefix}ErrorInBodyInterceptor")
+class ${CppViewHelper.computeExportValue($metadata.classNamePrefix)} $className : public smithy::interceptor::Interceptor
+{
+public:
+  ModifyRequestOutcome ModifyBeforeSigning(smithy::interceptor::InterceptorContext& context) override;
+  ModifyResponseOutcome ModifyBeforeDeserialization(smithy::interceptor::InterceptorContext& context) override;
+
+private:
+  ${rootNamespace}::${marshallerNamespace}::${metadata.classNamePrefix}ErrorMarshaller m_errorMarshaller;
+};
+
+} // namespace ${serviceNamespace}
+} // namespace ${rootNamespace}

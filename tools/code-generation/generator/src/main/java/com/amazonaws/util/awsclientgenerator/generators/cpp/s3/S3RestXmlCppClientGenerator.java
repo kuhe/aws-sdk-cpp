@@ -40,103 +40,6 @@ public class S3RestXmlCppClientGenerator extends RestXmlCppClientGenerator {
     private static Set<String> s3CrtEnabledOps = new HashSet<>(); // All other ops are in fact regular SDK calls
     private static Set<String> emptyValueQueryMarkerOps = new HashSet<>(); // Bare query markers that must emit "?marker="
     private static Set<String> bucketLocationConstraints = new HashSet<>();
-    private Set<String> functionsWithEmbeddedErrors = ImmutableSet.of(
-
-    "AbortMultipartUploadRequest",
-    "CompleteMultipartUploadRequest",
-    "CopyObjectRequest",
-    "CreateBucketRequest",
-    "CreateMultipartUploadRequest",
-    "CreateSessionRequest",
-    "DeleteBucketRequest",
-    "DeleteBucketAnaxlyticsConfigurationRequest",
-    "DeleteBucketCorsRequest",
-    "DeleteBucketEncryptionRequest",
-    "DeleteBucketIntelligentTieringConfigurationRequest",
-    "DeleteBucketInventoryConfigurationRequest",
-    "DeleteBucketLifecycleRequest",
-    "DeleteBucketMetricsConfigurationRequest",
-    "DeleteBucketOwnershipControlsRequest",
-    "DeleteBucketPolicyRequest",
-    "DeleteBucketReplicationRequest",
-    "DeleteBucketTaggingRequest",
-    "DeleteBucketWebsiteRequest",
-    "DeleteObjectRequest",
-    "DeleteObjectTaggingRequest",
-    "DeleteObjectsRequest",
-    "DeletePublicAccessBlockRequest",
-    "GetBucketAccelerateConfigurationRequest",
-    "GetBucketAclRequest",
-    "GetBucketAnalyticsConfigurationRequest",
-    "GetBucketCorsRequest",
-    "GetBucketEncryptionRequest",
-    "GetBucketIntelligentTieringConfigurationRequest",
-    "GetBucketInventoryConfigurationRequest",
-    "GetBucketLifecycleConfigurationRequest",
-    "GetBucketLocationRequest",
-    "GetBucketLoggingRequest",
-    "GetBucketMetricsConfigurationRequest",
-    "GetBucketNotificationConfigurationRequest",
-    "GetBucketOwnershipControlsRequest",
-    "GetBucketPolicyRequest",
-    "GetBucketPolicyStatusRequest",
-    "GetBucketReplicationRequest",
-    "GetBucketRequestPaymentRequest",
-    "GetBucketTaggingRequest",
-    "GetBucketVersioningRequest",
-    "GetBucketWebsiteRequest",
-    "GetObjectAclRequest",
-    "GetObjectAttributesRequest",
-    "GetObjectLegalHoldRequest",
-    "GetObjectLockConfigurationRequest",
-    "GetObjectRetentionRequest",
-    "GetObjectTaggingRequest",
-    "GetPublicAccessBlockRequest",
-    "HeadBucketRequest",
-    "HeadObjectRequest",
-    "ListBucketAnalyticsConfigurationsRequest",
-    "ListBucketIntelligentTieringConfigurationsRequest",
-    "ListBucketInventoryConfigurationsRequest",
-    "ListBucketMetricsConfigurationsRequest",
-    "ListBucketsRequest",
-    "ListDirectoryBucketsRequest",
-    "ListMultipartUploadsRequest",
-    "ListObjectVersionsRequest",
-    "ListObjectsRequest",
-    "ListObjectsV2Request",
-    "ListPartsRequest",
-    "PutBucketAccelerateConfigurationRequest",
-    "PutBucketAclRequest",
-    "PutBucketAnalyticsConfigurationRequest",
-    "PutBucketCorsRequest",
-    "PutBucketEncryptionRequest",
-    "PutBucketIntelligentTieringConfigurationRequest",
-    "PutBucketInventoryConfigurationRequest",
-    "PutBucketLifecycleConfigurationRequest",
-    "PutBucketLoggingRequest",
-    "PutBucketMetricsConfigurationRequest",
-    "PutBucketNotificationConfigurationRequest",
-    "PutBucketOwnershipControlsRequest",
-    "PutBucketPolicyRequest",
-    "PutBucketReplicationRequest",
-    "PutBucketRequestPaymentRequest",
-    "PutBucketTaggingRequest",
-    "PutBucketVersioningRequest",
-    "PutBucketWebsiteRequest",
-    "PutObjectRequest",
-    "PutObjectAclRequest",
-    "PutObjectLegalHoldRequest",
-    "PutObjectLockConfigurationRequest",
-    "PutObjectRetentionRequest",
-    "PutObjectTaggingRequest",
-    "PutPublicAccessBlockRequest",
-    "RestoreObjectRequest",
-    "SelectObjectContentRequest",
-    "UploadPartRequest",
-    "UploadPartCopyRequest",
-    "WriteGetObjectResponseRequest"
-    );
-
     private final Set<String> opsThatDoNotSupportBucketArguments = ImmutableSet.of(
             "ListBuckets",
             "ListDirectoryBuckets",
@@ -286,11 +189,6 @@ public class S3RestXmlCppClientGenerator extends RestXmlCppClientGenerator {
             }
         }
 
-        // Some S3 operations have embedded errors, and we need to search for errors in the response.
-        serviceModel.getShapes().values().stream()
-                .filter(shape -> functionsWithEmbeddedErrors.contains(shape.getName()))
-                .forEach(shape -> shape.setEmbeddedErrors(true));
-
         serviceModel.getOperations().entrySet().stream()
                 .filter(entry -> !opsThatDoNotSupportBucketArguments.contains(entry.getValue().getName()))
                 .forEach(entry -> entry.getValue().setShouldUsePropertyBag(true));
@@ -402,8 +300,10 @@ public class S3RestXmlCppClientGenerator extends RestXmlCppClientGenerator {
                             .build()));
         }
 
-        return Stream.concat(generateS3ExpressFiles(serviceModel).stream(),
+        return Stream.of(generateS3ExpressFiles(serviceModel).stream(),
+                        generateErrorInBodyInterceptorFiles(serviceModel).stream(),
                         Arrays.stream(super.generateSourceFiles(serviceModel)))
+                .flatMap(files -> files)
                 .toArray(SdkFileEntry[]::new);
     }
 
@@ -572,6 +472,48 @@ public class S3RestXmlCppClientGenerator extends RestXmlCppClientGenerator {
             sourceFiles.add(makeFile(template, context, fileName, true));
         }
         return sourceFiles;
+    }
+
+    private List<SdkFileEntry> generateErrorInBodyInterceptorFiles(final ServiceModel serviceModel) {
+        final String projectName = serviceModel.getMetadata().getProjectName();
+        final String classNamePrefix = serviceModel.getMetadata().getClassNamePrefix();
+        final String vmFilePrefixFormat = "/com/amazonaws/util/awsclientgenerator/velocity/cpp/s3/%s";
+        final VelocityContext context = createContext(serviceModel);
+        context.put("CppViewHelper", CppViewHelper.class);
+        context.put("errorInBodyExcludedOperations", operationsWithUnstructuredOutputPayload(serviceModel));
+
+        return Stream.of(
+                        Pair.of(String.format("include/aws/%s/%sErrorInBodyInterceptor.h", projectName, classNamePrefix), "S3ErrorInBodyInterceptorHeader.vm"),
+                        Pair.of(String.format("source/%sErrorInBodyInterceptor.cpp", classNamePrefix), "S3ErrorInBodyInterceptorSource.vm"))
+                .map(codeGenPair -> makeFile(velocityEngine.getTemplate(String.format(vmFilePrefixFormat, codeGenPair.getValue())),
+                        context,
+                        codeGenPair.getKey(),
+                        true))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Operations whose output payload is a streaming blob, an event stream or a string. Their 200 responses are the
+     * object data or text and not an XML document, so they are not checked for an error in the body.
+     */
+    private static List<String> operationsWithUnstructuredOutputPayload(final ServiceModel serviceModel) {
+        return serviceModel.getOperations().values().stream()
+                .filter(operation -> operation.getResult() != null && hasUnstructuredPayload(operation.getResult().getShape()))
+                .map(Operation::getName)
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
+    private static boolean hasUnstructuredPayload(final Shape output) {
+        if (output.getPayload() == null) {
+            return false;
+        }
+        final ShapeMember payload = output.getMembers().get(output.getPayload());
+        if (payload == null) {
+            return false;
+        }
+        final Shape payloadShape = payload.getShape();
+        return payload.isStreaming() || payloadShape.isEventStream() || "string".equals(payloadShape.getType());
     }
 
     private List<SdkFileEntry> generateS3ExpressFiles(final ServiceModel serviceModel) {
